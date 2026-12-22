@@ -95,3 +95,16 @@ def test_tool_errors_go_back_to_the_model(monkeypatch):
     )
     assert assistant.ask(P, "Make them younger", client=client)["source"] == "llm"
     assert "cannot be simulated" in sent[1]["messages"][-1]["content"]
+
+
+def test_whole_number_versions_count_as_supported():
+    assert (
+        assistant.ungrounded_numbers("51 to 52 days, 9,040 steps", ['{"low": 51.9, "steps": 9040}']) == set()
+    )
+    assert assistant.ungrounded_numbers("53 days", ['{"low": 51.9}']) == {53}
+
+
+def test_first_request_must_use_a_tool(monkeypatch):
+    client, sent = _fake_groq(monkeypatch, _call("get_forecast"), {"content": "**Uncertain.**"})
+    assert assistant.ask(P, "How are they?", client=client)["answer"] == "Uncertain."
+    assert [r["tool_choice"] for r in sent] == ["required", "auto"]

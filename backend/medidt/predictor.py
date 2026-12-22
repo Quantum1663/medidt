@@ -7,7 +7,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from .simulate import FEATURES, MODIFIABLE
+from .simulate import BINARY, FEATURES, MODIFIABLE
 from .train import ARTIFACTS, encode, train
 from .twin import MAX_DAYS, update_twin
 
@@ -43,6 +43,14 @@ def _model_days(patient, changes=None) -> float:
     return float(np.exp(models()["forecaster"].predict(_row(patient, changes))[0]))
 
 
+def _label(patient, feature):
+    """Name a condition the patient does not have as its absence, e.g. "No diabetes"."""
+    label = LABELS[feature]
+    if feature in BINARY and feature != "male" and not getattr(patient, feature):
+        return "Non-smoker" if feature == "smoker" else f"No {label if label.isupper() else label.lower()}"
+    return label
+
+
 def _drivers(patient, days, top=6):
     """Each factor's share of the forecast, from exact tree SHAP values."""
     forecaster = models()["forecaster"]
@@ -51,7 +59,7 @@ def _drivers(patient, days, top=6):
     return [
         {
             "feature": FEATURES[i],
-            "label": LABELS[FEATURES[i]],
+            "label": _label(patient, FEATURES[i]),
             # Days that would be gained or lost if this factor were average.
             "days": round(days * (1 - float(np.exp(-shares[i]))), 1),
         }

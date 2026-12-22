@@ -117,3 +117,9 @@ def test_samples_fill_an_empty_list_once(client):
     assert len(rows) == 5
     assert {"behind", "no_data"} <= {r["status"] for r in rows}
     assert client.post("/api/patients/samples").status_code == 409
+
+
+def test_drivers_name_absent_conditions(client, patient):
+    labels = {d["label"] for d in client.get(f"{patient}/forecast").json()["drivers"]}
+    assert "Diabetes" in labels
+    assert not {"Smoking", "COPD", "Heart failure"} & labels

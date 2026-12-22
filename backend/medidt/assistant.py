@@ -8,6 +8,7 @@ the call fails, a small rule-based reader answers the common questions instead.
 
 import json
 import logging
+import math
 import os
 import re
 
@@ -24,11 +25,14 @@ LIMITS = {
 
 SYSTEM = """You explain a patient's recovery forecast to a clinician.
 Use the tools for every fact. Never estimate or calculate a number yourself.
-For a hypothetical change, call run_what_if with absolute target values, not differences;
-get_forecast returns the current values.
+For a hypothetical change, call run_what_if with absolute target values, not differences.
+If a question adds to an earlier change ("and also"), pass the earlier target values again, unchanged.
 Say how uncertain the forecast is. The effects are associations learned from synthetic data,
 so do not promise an outcome, diagnose, or recommend treatment.
-Answer in at most 90 words of plain prose, with numbers written as digits."""
+If asked for a care decision such as discharge, say only that the clinician must decide, and give the forecast.
+Answer in at most 90 words of plain prose, with numbers written as digits and no Markdown.
+
+Current values: """
 
 TOOLS = [
     {"type": "function", "function": {
@@ -56,6 +60,10 @@ def _facts(patient):
         "last_reading_day": f["today"], "status": f["status"], "readings": f["observations"][-10:],
         "complication_risk_percent": round(100 * f["risk"]["probability"]),
         "risk_band": f["risk"]["band"], "drivers": f["drivers"],
+        "driver_effects": [
+            f"{d['label']} {'lengthens' if d['days'] > 0 else 'shortens'} the forecast by {abs(d['days'])} days"
+            for d in f["drivers"]
+        ],
         "current_values": {m: getattr(patient, m) for m in MODIFIABLE},
         "note": "Ranges are 80% intervals. Recovered means a score of 90 out of 100.",
     }  # fmt: skip
@@ -84,29 +92,35 @@ def _numbers(text):
 
 
 def ungrounded_numbers(answer, sources):
-    """Numbers in the answer that appear in no source, allowing rounding to whole numbers."""
+    """Numbers in the answer that appear in no source, allowing whole-number versions."""
     known = set().union(*(_numbers(s) for s in sources))
-    known |= {round(n) for n in known}
+    known |= {f(n) for n in known for f in (math.floor, round, math.ceil)}
     return _numbers(answer) - known
 
 
 def _ask_groq(patient, question, history, client):
-    messages = [{"role": "system", "content": SYSTEM}, *history, {"role": "user", "content": question}]
-    sources, steps = [question, SYSTEM, *(m["content"] for m in history)], []
+    system = SYSTEM + json.dumps({m: getattr(patient, m) for m in MODIFIABLE})
+    model = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
+    options = {"reasoning_effort": "low"} if "gpt-oss" in model else {}
+    messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": question}]
+    sources, steps = [question, system, *(m["content"] for m in history)], []
     for _ in range(4):
         response = client.post(
             API,
             headers={"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"},
             json={
-                "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-                "messages": messages, "tools": TOOLS, "temperature": 0.2, "max_completion_tokens": 1500,
+                "model": model,
+                "messages": messages, "tools": TOOLS,
+                # The first reply must use a tool, so no answer is given without looking.
+                "tool_choice": "auto" if steps else "required", "temperature": 0.2, "max_completion_tokens": 800,
+                **options,
             },
         )  # fmt: skip
         response.raise_for_status()
         message = response.json()["choices"][0]["message"]
         calls = message.get("tool_calls")
         if not calls:
-            answer = (message.get("content") or "").strip()
+            answer = (message.get("content") or "").replace("**", "").strip()
             invented = ungrounded_numbers(answer, sources)
             if not answer or not steps or invented:
                 raise ValueError(f"answer rejected: tools used={len(steps)}, unsupported numbers={invented}")
@@ -119,6 +133,7 @@ def _ask_groq(patient, question, history, client):
                 arguments = json.loads(call["function"].get("arguments") or "{}") or {}
                 if name == "get_forecast":
                     result = _facts(patient)
+                    del result["drivers"]  # worded in driver_effects, so signs cannot be misread
                 elif name == "run_what_if":
                     result = _simulate(patient, arguments)
                 else:
