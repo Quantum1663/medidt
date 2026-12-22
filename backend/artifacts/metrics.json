@@ -1,0 +1,120 @@
+{
+  "data": {
+    "source": "synthetic",
+    "patients": 8000,
+    "seed": 7,
+    "train": 4800,
+    "validation": 1600,
+    "test": 1600
+  },
+  "recovery": {
+    "mae": 5.56,
+    "rmse": 8.5,
+    "r2": 0.891,
+    "baseline_procedure_average": {
+      "mae": 9.24,
+      "rmse": 13.79,
+      "r2": 0.712
+    },
+    "best_possible": {
+      "mae": 5.08,
+      "rmse": 7.73,
+      "r2": 0.909
+    },
+    "comparison": [
+      {
+        "model": "Ridge regression",
+        "validation_mae": 5.93,
+        "test": {
+          "mae": 5.62,
+          "rmse": 8.67,
+          "r2": 0.886
+        }
+      },
+      {
+        "model": "Random forest",
+        "validation_mae": 6.25,
+        "test": {
+          "mae": 6.15,
+          "rmse": 9.72,
+          "r2": 0.857
+        }
+      },
+      {
+        "model": "LightGBM",
+        "validation_mae": 5.83,
+        "test": {
+          "mae": 5.56,
+          "rmse": 8.5,
+          "r2": 0.891
+        }
+      }
+    ]
+  },
+  "risk": {
+    "model": "Logistic regression",
+    "threshold": 0.11,
+    "complication_rate": 0.063,
+    "roc_auc": 0.78,
+    "best_possible_roc_auc": 0.793,
+    "brier": 0.054,
+    "accuracy": 0.829,
+    "always_no_accuracy": 0.937,
+    "precision": 0.183,
+    "recall": 0.495,
+    "f1": 0.267
+  },
+  "twin": [
+    {
+      "days_observed": 0,
+      "mae": 5.96,
+      "coverage_80": 0.824,
+      "patients": 1452
+    },
+    {
+      "days_observed": 3,
+      "mae": 5.76,
+      "coverage_80": 0.82,
+      "patients": 1452
+    },
+    {
+      "days_observed": 7,
+      "mae": 5.35,
+      "coverage_80": 0.822,
+      "patients": 1452
+    },
+    {
+      "days_observed": 14,
+      "mae": 4.49,
+      "coverage_80": 0.805,
+      "patients": 1452
+    }
+  ],
+  "what_if": [
+    {
+      "change": "2,000 more steps a day",
+      "patients": 1600,
+      "predicted_pct": -5.8,
+      "true_pct": -3.9
+    },
+    {
+      "change": "1 more hour of sleep",
+      "patients": 508,
+      "predicted_pct": -4.1,
+      "true_pct": -4.6
+    },
+    {
+      "change": "Pain lower by 2 points",
+      "patients": 1416,
+      "predicted_pct": -3.9,
+      "true_pct": -4.3
+    }
+  ],
+  "paper": {
+    "mae": 2.3,
+    "rmse": 3.8,
+    "r2": 0.91,
+    "risk_accuracy": 0.897,
+    "risk_f1": 0.88
+  }
+}
